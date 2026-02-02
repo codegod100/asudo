@@ -291,6 +291,11 @@ fn runApprove(allocator: std.mem.Allocator) !void {
     if (deny) {
         try common.writeResponse(&selected.id, .denied, null, arena_alloc);
         std.debug.print("❌ Request {s} denied.\n", .{selected.id});
+
+        // Clean up after a short delay (in case agent is still alive)
+        std.Thread.sleep(2 * std.time.ns_per_s);
+        try common.deleteRequest(&selected.id, arena_alloc);
+        try common.deleteResponse(&selected.id, arena_alloc);
     } else {
         // Execute the command with sudo, capturing output
         std.debug.print("🚀 Executing: sudo {s}", .{selected.request.command});
@@ -360,5 +365,17 @@ fn runApprove(allocator: std.mem.Allocator) !void {
         } else {
             std.debug.print("\n⚠️  Command exited with code {d}.\n", .{exit_code});
         }
+
+        // Clean up after a short delay (in case agent is still alive to read output)
+        // The agent will also try to clean up, but this ensures cleanup happens
+        // even if the agent is gone
+        std.Thread.sleep(2 * std.time.ns_per_s);
+
+        // Clean up all files for this request
+        try common.deleteRequest(&selected.id, arena_alloc);
+        try common.deleteResponse(&selected.id, arena_alloc);
+        std.fs.deleteFileAbsolute(stdout_path) catch {};
+        std.fs.deleteFileAbsolute(stderr_path) catch {};
+        std.fs.deleteFileAbsolute(exit_path) catch {};
     }
 }
